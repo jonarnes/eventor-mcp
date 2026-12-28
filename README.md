@@ -74,9 +74,11 @@ default. For an SSE client, override the command with
    process liveness endpoint and makes no Eventor request. Use `test ping` for
    an explicit upstream check.
 4. `/.well-known/mcp/server-card` advertises only the selected HTTP transport.
-   Authentication is a static Bearer token; interactive OAuth endpoints and
-   authorization grants are not advertised or implemented. Use a client that
-   supports preconfigured Bearer authentication.
+   Authentication is a static Bearer token. OAuth discovery, sign-in endpoints
+   and authorization grants are not published. Use a client that can send a
+   preconfigured `Authorization: Bearer` header. ChatGPT on the web cannot do
+   that; use ChatGPT desktop/Codex with `bearer_token_env_var`, or another
+   client that supports static headers.
 5. Do not use the supplied stdio Compose service as a Coolify HTTP service:
    its `command: ["serve"]` intentionally starts a local stdio process.
 

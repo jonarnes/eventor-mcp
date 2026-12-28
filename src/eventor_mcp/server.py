@@ -10,7 +10,7 @@ from mcp.types import ToolAnnotations
 
 from eventor_mcp.config import Settings
 from eventor_mcp.http_discovery import register_mcp_discovery_routes
-from eventor_mcp.mcp_bearer_auth import http_mcp_auth_from_settings
+from eventor_mcp.mcp_bearer_auth import require_http_bearer_config, wrap_http_app_with_bearer
 from eventor_mcp.runtime import get_runtime
 from eventor_mcp.statistics import (
     resolve_date_range,
@@ -384,23 +384,53 @@ def create_mcp(
 
     When ``http_auth`` is True (SSE / streamable-http), Bearer auth and a public origin are required unless
     ``ALLOW_INSECURE_HTTP`` explicitly enables loopback development. Stdio transport should use ``http_auth=False`` so local
-    clients are unaffected by Mistral connector secrets in ``.env``.
+    clients are unaffected by connector secrets in ``.env``.
+
+    HTTP authentication is applied later by ``build_http_app`` so FastMCP does not publish OAuth metadata.
     """
 
     if http_auth:
-        auth, verifier = http_mcp_auth_from_settings(settings)
-    else:
-        auth, verifier = None, None
+        require_http_bearer_config(settings)
 
     transport_security = _http_transport_security(settings) if http_auth else None
 
     mcp = FastMCP(
         "eventor",
         instructions=_INSTRUCTIONS,
-        auth=auth,
-        token_verifier=verifier,
         transport_security=transport_security,
     )
     register_mcp_discovery_routes(mcp, settings, transport=http_transport)
     register_eventor_tools(mcp)
     return mcp
+
+
+def build_http_app(
+    settings: Settings,
+    *,
+    transport: Literal["sse", "streamable-http"] = "streamable-http",
+    mount_path: str | None = None,
+) -> tuple[FastMCP, Any]:
+    """Return the Starlette app for SSE or streamable HTTP, with static Bearer auth."""
+
+    mcp = create_mcp(settings, http_auth=True, http_transport=transport)
+    if transport == "sse":
+        app = mcp.sse_app(mount_path)
+    else:
+        app = mcp.streamable_http_app()
+    token = settings.mcp_bearer_token.strip() or None
+    wrapped = wrap_http_app_with_bearer(app, token, transport=transport, mount_path=mount_path)
+    return mcp, wrapped
+
+
+async def run_http_app(mcp: FastMCP, app: Any, *, host: str, port: int) -> None:
+    """Serve a prepared HTTP app with the same bind settings FastMCP would use."""
+
+    import uvicorn
+
+    config = uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        log_level=mcp.settings.log_level.lower(),
+    )
+    await uvicorn.Server(config).serve()

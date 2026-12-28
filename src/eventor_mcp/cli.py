@@ -13,7 +13,7 @@ import typer
 from eventor_mcp.config import Settings
 from eventor_mcp.logging_config import setup_logging
 from eventor_mcp.runtime import get_runtime, init_runtime, reset_runtime
-from eventor_mcp.server import create_mcp
+from eventor_mcp.server import build_http_app, create_mcp, run_http_app
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +86,7 @@ def serve_sse(
     setup_logging(settings)
     try:
         _validate_http_bind(settings, host)
-        mcp = create_mcp(settings, http_auth=True, http_transport="sse")
+        mcp, http_app = build_http_app(settings, transport="sse", mount_path=mount_path)
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(code=1) from e
@@ -95,10 +95,8 @@ def serve_sse(
     mcp.settings.port = listen
     log.info("Listening for MCP SSE on %s:%s", host, listen)
     if settings.mcp_bearer_token.strip():
-        log.info(
-            "MCP HTTP Bearer auth enabled; send the same value as Authorization: Bearer in Mistral."
-        )
-    asyncio.run(_run_server(settings, mcp.run_sse_async(mount_path=mount_path)))
+        log.info("MCP HTTP Bearer auth enabled; send Authorization: Bearer <EVENTOR_MCP_BEARER_TOKEN>.")
+    asyncio.run(_run_server(settings, run_http_app(mcp, http_app, host=host, port=listen)))
 
 
 @app.command("serve-http")
@@ -116,7 +114,7 @@ def serve_http(
     setup_logging(settings)
     try:
         _validate_http_bind(settings, host)
-        mcp = create_mcp(settings, http_auth=True, http_transport="streamable-http")
+        mcp, http_app = build_http_app(settings, transport="streamable-http")
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(code=1) from e
@@ -125,10 +123,8 @@ def serve_http(
     mcp.settings.port = listen
     log.info("Listening for MCP streamable HTTP on %s:%s", host, listen)
     if settings.mcp_bearer_token.strip():
-        log.info(
-            "MCP HTTP Bearer auth enabled; send the same value as Authorization: Bearer in Mistral."
-        )
-    asyncio.run(_run_server(settings, mcp.run_streamable_http_async()))
+        log.info("MCP HTTP Bearer auth enabled; send Authorization: Bearer <EVENTOR_MCP_BEARER_TOKEN>.")
+    asyncio.run(_run_server(settings, run_http_app(mcp, http_app, host=host, port=listen)))
 
 
 async def _run_server(settings: Settings, server: Awaitable[None]) -> None:

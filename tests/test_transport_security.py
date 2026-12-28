@@ -4,7 +4,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from eventor_mcp.config import Settings
-from eventor_mcp.server import create_mcp
+from eventor_mcp.server import build_http_app
 
 
 def test_sse_accepts_host_matching_public_url() -> None:
@@ -13,10 +13,10 @@ def test_sse_accepts_host_matching_public_url() -> None:
         EVENTOR_MCP_PUBLIC_URL="https://mcp.example.test",
         EVENTOR_MCP_BEARER_TOKEN="secret",
     )
-    mcp = create_mcp(settings, http_auth=True)
-    client = TestClient(mcp.sse_app())
+    _, app = build_http_app(settings, transport="sse")
+    client = TestClient(app)
     r = client.get("/sse", headers={"Host": "mcp.example.test"})
-    assert r.status_code != 421
+    assert r.status_code == 401
 
 
 def test_sse_rejects_host_not_in_allowlist() -> None:
@@ -25,8 +25,8 @@ def test_sse_rejects_host_not_in_allowlist() -> None:
         EVENTOR_MCP_PUBLIC_URL="https://mcp.example.test",
         EVENTOR_MCP_BEARER_TOKEN="secret",
     )
-    mcp = create_mcp(settings, http_auth=True)
-    client = TestClient(mcp.sse_app())
+    _, app = build_http_app(settings, transport="sse")
+    client = TestClient(app)
     # Auth runs before connect_sse; with a valid Bearer, invalid Host fails inside SseServerTransport.
     with pytest.raises(ValueError, match="Request validation failed"):
         client.get(
@@ -41,7 +41,7 @@ def test_sse_accepts_host_with_nonstandard_port_in_public_url() -> None:
         EVENTOR_MCP_PUBLIC_URL="https://mcp.example.test:8443",
         EVENTOR_MCP_BEARER_TOKEN="secret",
     )
-    mcp = create_mcp(settings, http_auth=True)
-    client = TestClient(mcp.sse_app())
+    _, app = build_http_app(settings, transport="sse")
+    client = TestClient(app)
     r = client.get("/sse", headers={"Host": "mcp.example.test:8443"})
-    assert r.status_code != 421
+    assert r.status_code == 401
